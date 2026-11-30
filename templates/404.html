@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}No encontrado | Sistema experto eléctrico{% endblock %}
+{% block content %}
+<section class="empty-state my-5">
+  <p class="eyebrow">Error 404</p>
+  <h1>No encontramos esa página</h1>
+  <a class="btn btn-primary mt-3" href="{{ url_for('inicio') }}">Volver al inicio</a>
+</section>
+{% endblock %}

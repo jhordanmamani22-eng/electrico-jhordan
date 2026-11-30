@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}Equipos | Sistema experto eléctrico{% endblock %}
+{% block content %}
+<section class="page-heading">
+  <p class="eyebrow">Asistente de diagnóstico</p>
+  <h1>¿Qué necesitas revisar?</h1>
+  <p class="lead-copy">Selecciona un equipo o área para iniciar una evaluación guiada.</p>
+</section>
+{% if error_message %}<div class="alert alert-danger" role="alert">{{ error_message }}</div>{% endif %}
+{% if equipos %}
+  <div class="row g-3 equipment-grid">
+    {% for equipo in equipos %}
+      <div class="col-12 col-md-6 col-xl-4">
+        <article class="equipment-item h-100">
+          <div class="equipment-index">{{ "%02d"|format(loop.index) }}</div>
+          <h2>{{ equipo.nombre }}</h2>
+          <p>{{ equipo.descripcion }}</p>
+          <a class="btn btn-primary" href="{{ url_for('diagnostico', equipo_id=equipo.id) }}">Iniciar diagnóstico <span aria-hidden="true">&#8594;</span></a>
+        </article>
+      </div>
+    {% endfor %}
+  </div>
+{% elif not error_message %}
+  <div class="empty-state">No hay equipos disponibles. Ejecuta el script SQL para cargar los datos iniciales.</div>
+{% endif %}
+{% endblock %}

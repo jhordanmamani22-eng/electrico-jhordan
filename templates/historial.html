@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}Historial | Sistema experto eléctrico{% endblock %}
+{% block content %}
+<section class="page-heading">
+  <p class="eyebrow">Consultas registradas</p>
+  <h1>Historial</h1>
+  <p class="lead-copy">Resultados guardados de las evaluaciones realizadas.</p>
+</section>
+{% if error_message %}<div class="alert alert-danger" role="alert">{{ error_message }}</div>{% endif %}
+{% if consultas %}
+  <div class="table-responsive history-table-wrap">
+    <table class="table align-middle history-table">
+      <thead><tr><th>Fecha</th><th>Equipo</th><th>Diagnóstico</th><th>Certeza</th><th>Respuestas</th></tr></thead>
+      <tbody>
+        {% for consulta in consultas %}
+          <tr>
+            <td>{{ consulta.fecha_consulta.strftime('%d/%m/%Y %H:%M') if consulta.fecha_consulta else '—' }}</td>
+            <td>{{ consulta.equipo }}</td>
+            <td>{{ consulta.diagnostico or 'Sin diagnóstico asociado' }}</td>
+            <td><strong>{{ '%.2f'|format(consulta.porcentaje_certeza) }}%</strong></td>
+            <td><details><summary>Ver respuestas</summary><code>{{ consulta.respuestas_json|tojson }}</code></details></td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+{% elif not error_message %}
+  <div class="empty-state">Todavía no hay consultas guardadas.</div>
+{% endif %}
+{% endblock %}
