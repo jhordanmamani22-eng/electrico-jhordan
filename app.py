@@ -8,6 +8,7 @@ from database import get_connection
 from motor_inferencia import MotorDiagnostico
 
 app = Flask(__name__)
+app.json.ensure_ascii = False
 
 
 @app.get("/")
@@ -149,4 +150,7 @@ def no_encontrado(_error):
 
 
 if __name__ == "__main__":
-    app.run(debug=os.getenv("FLASK_DEBUG", "false").lower() == "true")
+    app.run(
+        port=int(os.getenv("PORT", "5000")),
+        debug=os.getenv("FLASK_DEBUG", "false").lower() == "true",
+    )

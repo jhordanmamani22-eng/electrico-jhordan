@@ -17,7 +17,14 @@ def get_connection():
     if database_url:
         if database_url.startswith("postgres://"):
             database_url = database_url.replace("postgres://", "postgresql://", 1)
-        return psycopg2.connect(database_url, cursor_factory=RealDictCursor)
+        options = {
+            "cursor_factory": RealDictCursor,
+            "client_encoding": "UTF8",
+        }
+        sslmode = os.getenv("DB_SSLMODE")
+        if sslmode:
+            options["sslmode"] = sslmode
+        return psycopg2.connect(database_url, **options)
 
     return psycopg2.connect(
         host=os.getenv("DB_HOST", "localhost"),
@@ -27,4 +34,5 @@ def get_connection():
         password=os.getenv("DB_PASSWORD"),
         sslmode=os.getenv("DB_SSLMODE"),
         cursor_factory=RealDictCursor,
+        client_encoding="UTF8",
     )

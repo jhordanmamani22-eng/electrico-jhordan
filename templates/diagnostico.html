@@ -13,6 +13,9 @@
     </div>
     <button class="btn btn-outline-secondary" id="restart-button" type="button" title="Reiniciar consulta">Reiniciar</button>
   </div>
+  <div class="safety-note mb-4" role="note">
+    <strong>Antes de empezar:</strong> responde solo según lo que observes sin desmontar equipos ni abrir el tablero. Si hay cosquilleo, humo, chispas, olor a quemado o partes calientes, aléjate y pide ayuda profesional.
+  </div>
   <div class="row g-4 align-items-start">
     <div class="col-12 col-lg-7">
       <section class="question-panel" aria-live="polite">
@@ -31,12 +34,13 @@
         <section id="final-panel" class="final-panel d-none" aria-live="assertive">
           <p class="eyebrow">Resultado probable</p>
           <h2 id="final-title"></h2>
-          <div class="result-score"><strong id="final-score"></strong><span>certeza estimada</span></div>
+          <div class="result-score"><strong id="final-score"></strong><span>coincidencia estimada de indicios</span></div>
           <p><strong>Causa probable:</strong> <span id="final-cause"></span></p>
           <p><strong>Solución sugerida:</strong> <span id="final-solution"></span></p>
           <p><strong>Nivel de riesgo:</strong> <span id="final-risk"></span></p>
           <h3>Razonamiento</h3>
           <p id="final-explanation"></p>
+          <p class="diagnostic-disclaimer">La puntuación es orientativa; no sustituye mediciones ni una inspección profesional.</p>
           <div class="safety-note"><strong>Seguridad:</strong> no abras equipos ni tableros energizados. Si observas humo, chispas, olor a quemado, calor anormal o agua cerca de conexiones, suspende el uso y solicita ayuda profesional.</div>
           <a class="btn btn-outline-primary mt-3" href="{{ url_for('historial') }}">Ver historial</a>
         </section>

@@ -12,17 +12,20 @@ Aplicación web Flask con PostgreSQL para realizar diagnósticos eléctricos.
    pip install -r requirements.txt
    ```
 
-2. Copia `.env.example` como `.env` y configura tus credenciales:
+2. Si todavía no tienes `.env`, copia `.env.example` y configura tus credenciales. No sobrescribas un `.env` que ya tenga tu configuración:
 
    ```powershell
-   Copy-Item .env.example .env
+   if (-not (Test-Path .env)) { Copy-Item .env.example .env }
    ```
 
-3. Crea o carga la base de datos en PostgreSQL:
+3. Crea la base de datos `sistema_experto_db` en PostgreSQL y carga el esquema y los datos de diagnóstico. El script está en UTF-8, conserva las consultas históricas y puede ejecutarse de nuevo:
 
    ```powershell
-   psql -U postgres -d sistema_experto_db -f sql/esquema_y_datos.sql
+   $env:PGCLIENTENCODING = "UTF8"
+   psql -v ON_ERROR_STOP=1 -U postgres -d sistema_experto_db -f sql/esquema_y_datos.sql
    ```
+
+   En pgAdmin 4, abre Query Tool conectado a `sistema_experto_db`, verifica que la codificación de cliente sea UTF-8 y ejecuta el contenido completo de `sql/esquema_y_datos.sql`. La transacción se revierte ante un error y no elimina el historial.
 
 4. Inicia la aplicación:
 
@@ -46,26 +49,33 @@ Nunca subas `.env`, contraseñas ni cadenas de conexión a GitHub.
 
 ## Subir a GitHub
 
-Desde la carpeta del proyecto:
+Desde la carpeta del proyecto, después de revisar los cambios:
 
 ```powershell
-git init
+git status
 git add .
-git commit -m "Primer despliegue del sistema experto eléctrico"
-git branch -M main
-git remote add origin https://github.com/USUARIO/REPOSITORIO.git
-git push -u origin main
+git commit -m "Mejora diagnóstico eléctrico y despliegue en Render"
+git push origin main
 ```
 
-Después crea el repositorio en GitHub sin inicializarlo con README, licencia o `.gitignore`.
+El repositorio y la rama `main` ya están configurados en este proyecto; no es necesario volver a ejecutar `git init` ni agregar `origin`.
 
-## Desplegar como sitio web
+## Desplegar en Render
 
-GitHub Pages no puede ejecutar Flask ni PostgreSQL. Para publicar la aplicación completa usa un proveedor que admita Python, como Render o Railway:
+1. En Render, crea o selecciona una base PostgreSQL con codificación UTF8 y un servicio **Web Service** conectado a este repositorio y a la rama `main`.
+2. Carga las semillas en la base de Render ejecutando `sql/esquema_y_datos.sql` con una conexión externa (por ejemplo, con pgAdmin 4 o `psql`). Usa la URL externa de la base desde tu equipo; no guardes esa URL en el repositorio.
+3. En las variables de entorno del Web Service, configura `DATABASE_URL` con la **Internal Database URL** de la base de Render y `FLASK_DEBUG=false`. Si el proveedor requiere SSL, configura `DB_SSLMODE=require`.
+4. Usa `pip install -r requirements.txt` como comando de compilación. El `Procfile` inicia Gunicorn enlazado a `0.0.0.0` y al puerto `PORT` que Render asigna; si defines un Start Command manualmente, usa:
 
-1. Crea una base PostgreSQL administrada.
-2. Ejecuta `sql/esquema_y_datos.sql` en esa base.
-3. Conecta el repositorio de GitHub al proveedor.
-4. Configura `DATABASE_URL` o las variables `DB_*` en el panel del servicio.
-5. Usa el comando de inicio `gunicorn app:app`.
-6. Configura `DB_SSLMODE=require` si el proveedor exige SSL.
+   ```sh
+   gunicorn app:app --bind 0.0.0.0:$PORT
+   ```
+
+5. Sube los cambios a GitHub. Si el despliegue automático está activado, Render iniciará un nuevo despliegue; si no, pulsa **Manual Deploy**. Revisa los logs y abre la URL pública cuando el servicio indique que está disponible.
+
+Para cargar el esquema desde PowerShell usando la URL externa de Render, establece temporalmente esa URL en `RENDER_DATABASE_URL` y ejecuta:
+
+```powershell
+$env:PGCLIENTENCODING = "UTF8"
+psql -v ON_ERROR_STOP=1 "$env:RENDER_DATABASE_URL" -f "sql\esquema_y_datos.sql"
+```

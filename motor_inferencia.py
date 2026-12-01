@@ -28,7 +28,9 @@ class MotorDiagnostico:
 
                 cursor.execute(
                     "SELECT id, titulo_falla, causa_probable, solucion_sugerida, nivel_riesgo "
-                    "FROM diagnosticos WHERE equipo_id = %s ORDER BY id",
+                    "FROM diagnosticos d WHERE d.equipo_id = %s "
+                    "AND EXISTS (SELECT 1 FROM reglas_condiciones r "
+                    "WHERE r.diagnostico_id = d.id) ORDER BY id",
                     (self.equipo_id,),
                 )
                 self.diagnosticos = list(cursor.fetchall())
@@ -62,84 +64,75 @@ class MotorDiagnostico:
                 normalizadas[pregunta_id] = respuesta
 
         ranking = []
+        preguntas_por_id = {pregunta["id"]: pregunta for pregunta in self.preguntas}
         for diagnostico in self.diagnosticos:
             reglas = self.reglas_por_diagnostico.get(diagnostico["id"], [])
-            peso_total = sum(max(int(regla["peso"]), 0) for regla in reglas)
-            puntaje = 0.0
+            compatibles = 0
+            contradictorias = 0
+            peso_evaluado = 0
             apoyos = []
             contradicciones = []
-            inciertas = []
 
             for regla in reglas:
                 respuesta = normalizadas.get(regla["pregunta_id"])
-                if respuesta is None:
+                if respuesta is None or respuesta == "NO_SE":
                     continue
                 peso = max(int(regla["peso"]), 0)
-                pregunta = next(
-                    (item for item in self.preguntas if item["id"] == regla["pregunta_id"]),
-                    None,
-                )
+                if peso == 0:
+                    continue
+                peso_evaluado += peso
+                pregunta = preguntas_por_id.get(regla["pregunta_id"])
                 texto = pregunta["texto_pregunta"] if pregunta else str(regla["pregunta_id"])
                 esperada = regla["respuesta_esperada"]
 
-                if respuesta == "NO_SE" or esperada == "NO_SE":
-                    puntaje += peso * 0.15
-                    inciertas.append(f'“{texto}”: respuesta incierta (evidencia parcial).')
-                elif respuesta == esperada:
-                    puntaje += peso
-                    apoyos.append(f'“{texto}”: {respuesta}, coincide con la regla.')
+                if esperada == "NO_SE":
+                    continue
+                if respuesta == esperada:
+                    compatibles += peso
+                    apoyos.append(f'“{texto}”: la respuesta {respuesta} coincide con esta hipótesis.')
                 else:
-                    puntaje -= peso
+                    contradictorias += peso
                     contradicciones.append(
-                        f'“{texto}”: {respuesta}, contradice la respuesta esperada {esperada}.'
+                        f'“{texto}”: la respuesta {respuesta} no coincide con esta hipótesis.'
                     )
 
-            certeza = 0.0 if peso_total == 0 else max(0.0, min(100.0, puntaje / peso_total * 100))
+            certeza = (
+                0.0
+                if peso_evaluado == 0
+                else compatibles / peso_evaluado * 100
+            )
             partes = []
             if apoyos:
-                partes.append("Respuestas que apoyan: " + " ".join(apoyos))
+                partes.append("Indicios compatibles: " + " ".join(apoyos))
             if contradicciones:
-                partes.append("Respuestas que contradicen: " + " ".join(contradicciones))
-            if inciertas:
-                partes.append("Evidencia incierta: " + " ".join(inciertas))
+                partes.append("Indicios no compatibles: " + " ".join(contradicciones))
             if not partes:
-                partes.append("Aún no hay respuestas que aporten evidencia para esta hipótesis.")
+                partes.append(
+                    "Aún no hay respuestas conocidas que aporten evidencia para esta hipótesis."
+                )
 
             ranking.append(
                 {
                     **dict(diagnostico),
                     "porcentaje_certeza": round(certeza, 2),
                     "explicacion": " ".join(partes),
-                    "_puntaje": puntaje,
+                    "_peso_evaluado": peso_evaluado,
+                    "_compatibles": compatibles,
+                    "_contradictorias": contradictorias,
                 }
             )
 
-        ranking.sort(key=lambda item: (item["porcentaje_certeza"], item["_puntaje"]), reverse=True)
+        ranking.sort(
+            key=lambda item: (
+                item["porcentaje_certeza"],
+                item["_peso_evaluado"],
+                item["_compatibles"],
+            ),
+            reverse=True,
+        )
         pregunta_siguiente = self._siguiente_pregunta(ranking, normalizadas)
         mejor = ranking[0] if ranking else None
-        segundo = ranking[1] if len(ranking) > 1 else None
-        preguntas_pendientes = [
-            pregunta for pregunta in self.preguntas if pregunta["id"] not in normalizadas
-        ]
-        finalizado = not preguntas_pendientes
-
-        if mejor and segundo and mejor["porcentaje_certeza"] >= 80:
-            margen = mejor["porcentaje_certeza"] - segundo["porcentaje_certeza"]
-            if margen >= 20 and not self._pregunta_separa(
-                mejor["id"], segundo["id"], preguntas_pendientes
-            ):
-                finalizado = True
-
-        if not pregunta_siguiente and mejor:
-            finalizado = True
-
-        numero = 0
-        if pregunta_siguiente:
-            numero = next(
-                index
-                for index, pregunta in enumerate(self.preguntas, start=1)
-                if pregunta["id"] == pregunta_siguiente["id"]
-            )
+        finalizado = pregunta_siguiente is None
 
         resultado = {
             "estado": "finalizado" if finalizado else "en_progreso",
@@ -159,7 +152,7 @@ class MotorDiagnostico:
                 "id": pregunta_siguiente["id"],
                 "texto_pregunta": pregunta_siguiente["texto_pregunta"],
                 "ayuda_visual": pregunta_siguiente["ayuda_visual"],
-                "numero": numero,
+                "numero": len(normalizadas) + 1,
                 "total": len(self.preguntas),
                 "progreso": round(len(normalizadas) / len(self.preguntas) * 100),
             }
@@ -172,16 +165,37 @@ class MotorDiagnostico:
                 )
             }
             resultado["explicacion"] = mejor["explicacion"]
+            if mejor["_peso_evaluado"] == 0:
+                resultado["explicacion"] += (
+                    " La información disponible no permite confirmar la causa; "
+                    "el resultado es solo una hipótesis y conviene una revisión profesional."
+                )
         return resultado
 
     def _siguiente_pregunta(self, ranking, respuestas):
         if not ranking:
             return None
-        candidatos = ranking[: min(5, len(ranking))]
+        if (
+            len(ranking) > 1
+            and ranking[0]["_peso_evaluado"] >= 8
+            and ranking[0]["porcentaje_certeza"] >= 85
+            and ranking[0]["porcentaje_certeza"] - ranking[1]["porcentaje_certeza"] >= 50
+        ):
+            return None
+        candidatos = ranking[: min(4, len(ranking))]
+        if (
+            len(candidatos) > 2
+            and candidatos[0]["porcentaje_certeza"] >= 85
+            and candidatos[0]["porcentaje_certeza"] - candidatos[1]["porcentaje_certeza"] >= 25
+        ):
+            candidatos = candidatos[:2]
         reglas_por_pregunta = {}
         for candidato in candidatos:
             for regla in self.reglas_por_diagnostico.get(candidato["id"], []):
-                if regla["pregunta_id"] not in respuestas:
+                if (
+                    regla["pregunta_id"] not in respuestas
+                    and regla["respuesta_esperada"] in {"SI", "NO"}
+                ):
                     reglas_por_pregunta.setdefault(regla["pregunta_id"], []).append(regla)
 
         if not reglas_por_pregunta:
@@ -190,29 +204,25 @@ class MotorDiagnostico:
 
         def discriminacion(item):
             pregunta_id, reglas = item
-            cobertura = len({regla["diagnostico_id"] for regla in reglas})
-            peso = sum(max(int(regla["peso"]), 0) for regla in reglas)
-            diversidad = len({regla["respuesta_esperada"] for regla in reglas})
-            return (cobertura, peso, diversidad, -pregunta_id)
+            grupos = {"SI": 0, "NO": 0}
+            cobertura = set()
+            for regla in reglas:
+                peso = max(int(regla["peso"]), 0)
+                grupos[regla["respuesta_esperada"]] += peso
+                cobertura.add(regla["diagnostico_id"])
+            total = grupos["SI"] + grupos["NO"]
+            equilibrio = min(grupos.values())
+            return (equilibrio, len(cobertura), total, -pregunta_id)
 
-        pregunta_id = max(reglas_por_pregunta.items(), key=discriminacion)[0]
+        discriminantes = [
+            item
+            for item in reglas_por_pregunta.items()
+            if len({regla["respuesta_esperada"] for regla in item[1]}) > 1
+        ]
+        if not discriminantes:
+            return None
+        pregunta_id, _ = max(discriminantes, key=discriminacion)
         return ids_pregunta.get(pregunta_id)
-
-    def _pregunta_separa(self, diagnostico_id, alternativo_id, pendientes):
-        reglas_a = {
-            regla["pregunta_id"]: regla["respuesta_esperada"]
-            for regla in self.reglas_por_diagnostico.get(diagnostico_id, [])
-        }
-        reglas_b = {
-            regla["pregunta_id"]: regla["respuesta_esperada"]
-            for regla in self.reglas_por_diagnostico.get(alternativo_id, [])
-        }
-        for pregunta in pendientes:
-            pregunta_id = pregunta["id"]
-            if pregunta_id in reglas_a or pregunta_id in reglas_b:
-                if reglas_a.get(pregunta_id) != reglas_b.get(pregunta_id):
-                    return True
-        return False
 
 
 if __name__ == "__main__":
