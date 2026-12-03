@@ -12,7 +12,7 @@ Aplicación web Flask con PostgreSQL para realizar diagnósticos eléctricos.
    pip install -r requirements.txt
    ```
 
-2. Si todavía no tienes `.env`, copia `.env.example` y configura tus credenciales. No sobrescribas un `.env` que ya tenga tu configuración:
+2. Si todavía no tienes `.env`, copia `.env.example` y configura tus credenciales. No sobrescribas un archivo `.env` que ya tenga tu configuración:
 
    ```powershell
    if (-not (Test-Path .env)) { Copy-Item .env.example .env }
@@ -33,7 +33,7 @@ Aplicación web Flask con PostgreSQL para realizar diagnósticos eléctricos.
    python app.py
    ```
 
-Abre `http://127.0.0.1:5000`.
+La aplicación escucha en `PORT` si está definido y, en local, usa el puerto `5000` como alternativa. Abre `http://127.0.0.1:5000`.
 
 ## Variables de entorno
 
@@ -49,7 +49,7 @@ Nunca subas `.env`, contraseñas ni cadenas de conexión a GitHub.
 
 ## Subir a GitHub
 
-Desde la carpeta del proyecto, después de revisar los cambios:
+Desde la carpeta del proyecto, revisa los cambios y súbelos a la rama `main` del remoto ya configurado:
 
 ```powershell
 git status
@@ -58,24 +58,21 @@ git commit -m "Mejora diagnóstico eléctrico y despliegue en Render"
 git push origin main
 ```
 
-El repositorio y la rama `main` ya están configurados en este proyecto; no es necesario volver a ejecutar `git init` ni agregar `origin`.
+No es necesario volver a ejecutar `git init` ni agregar el remoto `origin`.
 
 ## Desplegar en Render
 
-1. En Render, crea o selecciona una base PostgreSQL con codificación UTF8 y un servicio **Web Service** conectado a este repositorio y a la rama `main`.
-2. Carga las semillas en la base de Render ejecutando `sql/esquema_y_datos.sql` con una conexión externa (por ejemplo, con pgAdmin 4 o `psql`). Usa la URL externa de la base desde tu equipo; no guardes esa URL en el repositorio.
-3. En las variables de entorno del Web Service, configura `DATABASE_URL` con la **Internal Database URL** de la base de Render y `FLASK_DEBUG=false`. Si el proveedor requiere SSL, configura `DB_SSLMODE=require`.
-4. Usa `pip install -r requirements.txt` como comando de compilación. El `Procfile` inicia Gunicorn enlazado a `0.0.0.0` y al puerto `PORT` que Render asigna; si defines un Start Command manualmente, usa:
+1. En Render, verifica que el servicio **Web Service** esté conectado al repositorio y a la rama `main`.
+2. Configura el comando de compilación `pip install -r requirements.txt`. El `Procfile` inicia Gunicorn enlazado al puerto `PORT` de Render.
+3. En las variables de entorno del servicio, configura `DATABASE_URL` con la **Internal Database URL** de la base PostgreSQL conectada. Añade `FLASK_DEBUG=false` y `DB_SSLMODE=require` solo si el proveedor exige SSL.
+4. Antes del primer despliegue (o cuando cambie el esquema), ejecuta `sql/esquema_y_datos.sql` en la base de Render usando su **External Database URL** desde pgAdmin o `psql`. El script requiere una base con codificación UTF8 y conserva el historial.
+5. Después de subir los cambios a GitHub, espera el despliegue automático o inicia **Manual Deploy**. Revisa los logs y abre `https://sistema-experto-electrico.onrender.com/`.
 
-   ```sh
-   gunicorn app:app --bind 0.0.0.0:$PORT
-   ```
-
-5. Sube los cambios a GitHub. Si el despliegue automático está activado, Render iniciará un nuevo despliegue; si no, pulsa **Manual Deploy**. Revisa los logs y abre la URL pública cuando el servicio indique que está disponible.
-
-Para cargar el esquema desde PowerShell usando la URL externa de Render, establece temporalmente esa URL en `RENDER_DATABASE_URL` y ejecuta:
+Para cargar el esquema desde PowerShell, copia temporalmente la **External Database URL** de Render en la variable de entorno (no la guardes en `.env` ni en Git) y ejecuta:
 
 ```powershell
+$env:RENDER_DATABASE_URL = "<External Database URL de Render>"
 $env:PGCLIENTENCODING = "UTF8"
 psql -v ON_ERROR_STOP=1 "$env:RENDER_DATABASE_URL" -f "sql\esquema_y_datos.sql"
+Remove-Item Env:RENDER_DATABASE_URL
 ```

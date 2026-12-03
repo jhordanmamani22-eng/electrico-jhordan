@@ -6,7 +6,7 @@ from psycopg2.extras import RealDictCursor
 try:
     from dotenv import load_dotenv
 
-    load_dotenv()
+    load_dotenv(encoding="utf-8")
 except ImportError:
     pass
 
